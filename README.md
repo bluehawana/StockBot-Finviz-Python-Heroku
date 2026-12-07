@@ -1,75 +1,40 @@
-# StockBot-Finviz-Python-Heroku
+# StockBot: daily Finviz screener report by email
 
-# 📈 Automatic Stock Bot
+A small personal research tool. A FastAPI app runs a Finviz stock screen each weekday, draws an intraday chart for every stock it finds, puts the charts into a PDF and emails the report. It is a screening aid, not trading advice.
 
-This is an **Automatic Stock Bot** that monitors the **top 20 stocks** in the American stock market based on:
-- **Trading volume**
-- **Daily performance**
-- **Other financial indices**
+## How it works
 
-The bot automatically sends email updates with the results, including performance charts and key metrics. It uses **FastAPI Finviz** for data collection and processing.
+1. At 15:30 Stockholm time, Monday to Friday (shortly after the US market opens), APScheduler starts the daily job.
+2. The job calls the Finviz Screener API on RapidAPI with the filters `cap_small`, `sh_relvol_o3` (relative volume above 3) and `ta_perf_dup` (up today), sorted by daily change, and keeps the first 19 rows.
+3. For each ticker it downloads five days of hourly prices from Yahoo Finance (`yfinance`) and draws a candlestick and volume chart with Plotly.
+4. It builds a PDF with FPDF (one page per stock with chart, daily change, market cap, volume and relative volume, plus a summary page) and sends it as an attachment through Mailjet.
 
----
+## Endpoints
 
-## 🚀 Features
-- Tracks the **top-performing stocks** with high trading activity.
-- Sends email updates **automatically** to keep you informed.
-- Provides **visualized charts** (coming soon) for easier analysis.
-- Fully hosted and automated — just set it up once!
+| Endpoint | Purpose |
+|---|---|
+| `GET /generate-report` | Run the full job now and send the email |
+| `GET /test-stocks` | Return the screener results without charts |
+| `GET /test-finviz` | Check the RapidAPI connection |
+| `GET /test-chart/{symbol}`, `GET /test-single/{symbol}` | Build a chart or a one-stock PDF |
+| `GET /test-email` | Send a test email |
+| `GET /check-env` | Show which email settings are set |
 
----
+## Tech stack
 
-## 🔧 Technologies Used
-- **Cloudflare Workers** for serverless automation.
-- **SendGrid** for sending automated email updates.
-- **RapidAPI Finviz API** for stock data.
+Python, FastAPI, Uvicorn, APScheduler, pandas, yfinance, Plotly with Kaleido, FPDF, Mailjet, RapidAPI Finviz Screener.
 
----
+## Run it
 
-## 📬 How It Works
-1. The bot fetches data from the **Finviz API** using filters such as market cap, trading volume, and performance.
-2. It processes and ranks the top 20 stocks.
-3. Emails with data and charts are sent to subscribers.
+```bash
+pip install -r requirements.txt pytz
+uvicorn main:app --reload
+```
 
----
+Environment variables (in `.env` or the host's config): `RAPIDAPI_KEY`, `MAILJET_API_KEY`, `MAILJET_API_SECRET`, `MAIL_FROM`, `PERSONAL_EMAIL` (the recipient).
 
-### ☕ Support My Work
-If you enjoy this project and want to see more features added, consider supporting me by buying me a coffee! Your support helps cover hosting fees and future improvements.
+## Limitations
 
-[![Buy Me a Coffee](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=your-username&button_colour=FF5F5F&font_colour=ffffff&font_family=Arial&outline_colour=000000&coffee_colour=FFDD00)](https://www.buymeacoffee.com/bluehawana)
-
----
-
-## 🛠️ How to Use
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-username/automatic-stock-bot.git
-
-2. **Set up environment variables:**
-   - Create a `.env` file in your project's root directory to store your API keys.
-   - Example `.env` file content:
-     ```bash
-     RAPIDAPI_KEY=your_finviz_api_key_here
-     SENDGRID_API_KEY=your_sendgrid_api_key_here
-     ```
-
-3. **Install Dependencies:**
-   - Navigate to your project directory and install the required dependencies:
-     ```bash
-     cd automatic-stock-bot
-     npm install
-     ```
-
-4. **Start the Development Server:**
-   - Run the server in development mode:
-     ```bash
-     npm run dev
-     ```
-   - This will start the worker on localhost (default: http://localhost:8787).
-
-5. **Deploy the Worker:**
-   - Deploy the project to Cloudflare Workers:
-     ```bash
-     npm run deploy
-     ```
-   - Your worker will now be live. Make sure to update the environment variables in Cloudflare Workers with the `RAPIDAPI_KEY` and `SENDGRID_API_KEY`.
+- The scheduler runs inside the web process, so the job only fires while the app is running.
+- `pytz` is imported but missing from `requirements.txt`.
+- The repository name mentions Heroku, but there is no `Procfile`; add one (for example `web: uvicorn main:app --host 0.0.0.0 --port $PORT`) to deploy there.
